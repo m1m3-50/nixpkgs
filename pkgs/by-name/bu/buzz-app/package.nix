@@ -98,7 +98,7 @@ let
 in
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "buzz-app";
-  version = "1.0.6";
+  version = "1.0.10";
 
   __structuredAttrs = true;
   strictDeps = true;
@@ -107,18 +107,18 @@ rustPlatform.buildRustPackage (finalAttrs: {
     owner = "block";
     repo = "buzz-app";
     tag = "desktop-v${finalAttrs.version}";
-    hash = "sha256-RsvYf36f2Wl0f870BWHNVTekZ8NJdFaBuQc0XdEHmcI=";
+    hash = "sha256-AeA0U08hkoXepMAMyn3Qp7OkyJts4473ZtE4SKF0KnM=";
   };
 
   buildAndTestSubdir = "src-tauri";
-  cargoHash = "sha256-AzEK0VW01dwt7tu7MjGIg7gITV7++yJhcPlcRNWJoYY=";
+  cargoHash = "sha256-OSCcIveHTvb+dsvYwZ58U97ZRBA530IPz44I85jp24E=";
 
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs) pname version src;
     # Upstream's package.json pins pnpm 11 (`packageManager`).
     pnpm = pnpm_11;
     fetcherVersion = 5;
-    hash = "sha256-az8tuM9xtIoGoZ1aJ2/rtgrNJsiCE+iMYtCc4MeKmDI=";
+    hash = "sha256-S+mVefmbL596jBDGBpZR9ncGeCewiGy6HubwbqvN97U=";
   };
 
   patches = [
@@ -237,6 +237,10 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # Panic messages would otherwise carry the temporary build directory. Setting
   # RUSTFLAGS hides the target rustflags Nixpkgs passes, so keep its frame pointers.
   preBuild = ''
+    # The cargo setup hook exports these to force system aws-lc and sqlite;
+    # buzz-app builds aws-lc from source with AWS_LC_SYS_CMAKE_BUILDER and
+    # rusqlite's bundled sqlite instead.
+    unset AWS_LC_SYS_USE_SYSTEM LIBSQLITE3_SYS_USE_PKG_CONFIG
     export RUSTFLAGS="--remap-path-prefix=$NIX_BUILD_TOP=/build -Cforce-frame-pointers=yes ''${RUSTFLAGS:-}"
     export NIX_CFLAGS_COMPILE="-ffile-prefix-map=$NIX_BUILD_TOP=/build ''${NIX_CFLAGS_COMPILE:-}"
   '';
@@ -276,9 +280,15 @@ rustPlatform.buildRustPackage (finalAttrs: {
   ];
   checkFlags = map (test: "--skip=${test}") (
     [
-      # Nixpkgs runs the tests in the release profile; this one expects the
-      # debug-build refusal (https://github.com/block/buzz-app/pull/1778).
+      # Asserts `cfg!(debug_assertions)`; Nixpkgs runs the tests in the release
+      # profile.
+      "cli_link::tests::only_the_installed_release_owns_the_link"
+      # 0.7.x expected the debug-build refusal for the same reason
+      # (https://github.com/block/buzz-app/pull/1778); kept skipped in 1.0.x.
       "sign_out::tests::production_acl_lets_the_dialog_ask_why_wipe_is_unavailable"
+      # Spawns /usr/bin/printenv; the sandbox has no /usr/bin.
+      "agent_env::tests::a_bundled_harness_child_sees_its_list"
+      "host_process::tests::a_device_anthropic_key_never_replaces_the_persons_own_claude_setup"
       # A `#!/usr/bin/env` script; the sandbox has no /usr/bin/env.
       "host_command::tests::env_shebang_uses_the_path_that_resolved_the_command"
       # Expects an error because the temporary directory has no parent named
@@ -342,9 +352,13 @@ rustPlatform.buildRustPackage (finalAttrs: {
       else
         "$out/bin/.Buzz-wrapped"
     }
-    # The plugin's code and upstream's preview feed URL (which release builds
-    # pass in the Tauri config) are both absent from a build without it.
-    for marker in tauri-plugin-updater releases/download/preview-feed/latest.json; do
+    # Upstream's release builds pass the update feed through `tauri build
+    # --config`; without it, the URL is absent from the binary. Since 1.0 the
+    # updater crate is compiled in unconditionally, so its name is no longer a
+    # marker: registration stays behind `buzz_updater_enabled`, which requires
+    # BUZZ_UPDATER_PUBLIC_KEY and BUZZ_UPDATER_ENDPOINT, neither of which a
+    # Nix build sets.
+    for marker in releases/download/preview-feed/latest.json; do
       if grep -q "$marker" "$app"; then
         echo "the updater is compiled into the application ($marker)" >&2
         exit 1
