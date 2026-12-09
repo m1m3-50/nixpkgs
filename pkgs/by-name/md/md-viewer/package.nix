@@ -20,18 +20,18 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "md-viewer";
-  version = "0.3.20";
+  version = "0.3.22";
 
   src = fetchFromGitHub {
     owner = "aydiler";
     repo = "md-viewer";
     rev = "v${finalAttrs.version}";
-    hash = "sha256-U5Zo6/1U/doN2Iw4Am6PiOubLwV2Lld5F+1jgJ9oXvw=";
+    hash = "sha256-I4EZGgqAW1f1TQtd0X7g6gpojQOaCjwr7aBVAzbtaYc=";
   };
 
   __structuredAttrs = true;
 
-  cargoHash = "sha256-ii86WHjkfhf+E0c6vSSncGoQWxAKDhEobHvvGrUGYGY=";
+  cargoHash = "sha256-9eBYThOo048ieuLigdxG2JlXJ9QS5oTaDcuMDTzlvEE=";
   nativeBuildInputs = [
     pkg-config
     autoPatchelfHook
